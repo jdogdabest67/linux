@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SquidVR | Ink Test 0.2</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101522;color:#fff;font-family:system-ui,Arial;touch-action:none}
+canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;text-shadow:0 2px 5px #000;font-weight:800}
+#title{font-size:18px;color:#8df7ff}#help{font-size:11px;text-align:right;max-width:58%;line-height:1.4;color:#fff}
+#cross{position:absolute;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;box-shadow:0 0 5px #000}
+#status{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#101522bb;padding:7px 12px;border:1px solid #ffffff33;border-radius:20px;font-size:12px;white-space:nowrap}
+#mobile{display:none;position:absolute;inset:0;pointer-events:none}
+#stickArea{position:absolute;left:16px;bottom:24px;width:132px;height:132px;border:2px solid #ffffff66;border-radius:50%;background:#17233888;pointer-events:auto}
+#stick{position:absolute;left:50%;top:50%;width:52px;height:52px;transform:translate(-50%,-50%);border-radius:50%;background:#8df7ffbb;border:2px solid white}
+.action{position:absolute;right:20px;border:2px solid #fff;border-radius:50%;width:74px;height:74px;color:white;font-weight:900;font-size:12px;pointer-events:auto;box-shadow:0 3px 12px #0008}
+#ink{bottom:32px;background:#ed4ab8dd}#squid{bottom:118px;background:#21a9cddd;width:64px;height:64px;right:25px}
+#lookHint{position:absolute;right:18px;bottom:205px;font-size:10px;color:#ffffffaa;text-shadow:0 1px 4px #000}
+@media(pointer:coarse){#mobile{display:block}#help{display:none}#status{bottom:170px}}
+</style>
+</head>
+<body>
+<div id="hud"><div id="top"><div id="title">SQUIDVR // INK TEST 0.2</div><div id="help">WASD move · Mouse look · Click ink · Shift squid<br>Mobile: left stick move · drag right side to look</div></div><div id="cross"></div><div id="status">INK READY • paint the arena!</div>
+<div id="mobile"><div id="stickArea"><div id="stick"></div></div><button class="action" id="ink">INK</button><button class="action" id="squid">SQUID</button><div id="lookHint">DRAG HERE TO LOOK</div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd7e8);scene.fog=new THREE.Fog(0x9bd7e8,18,48);
+const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.1,100);camera.position.set(0,1.65,7);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x53627e,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(-5,10,6);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),mat(0x343e54));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(40,40,0x63718c,0x4c5870);grid.position.y=.012;scene.add(grid);
+function block(x,y,z,w,h,d,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m}
+block(0,2,-20,40,4,1,0x56647e);block(0,2,20,40,4,1,0x56647e);block(-20,2,0,1,4,40,0x56647e);block(20,2,0,1,4,40,0x56647e);
+block(-5,.8,-5,2,1.6,2,0xf0a34a);block(5,.8,-7,3,1.6,1.5,0x5c9fbd);block(0,.65,1,2.4,1.3,2.4,0x9471bb);block(8,.7,4,2,1.4,2,0xe27e9b);block(-9,.7,5,2,1.4,2,0x70a77e);
+const weapon=new THREE.Group();const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,.8,12),mat(0x29354d));barrel.rotation.x=Math.PI/2;barrel.position.set(.28,-.22,-.55);weapon.add(barrel);const tank=new THREE.Mesh(new THREE.SphereGeometry(.18,16,12),mat(0xf14cb9));tank.position.set(.28,-.35,-.22);weapon.add(tank);camera.add(weapon);scene.add(camera);
+let yaw=0,pitch=0,squid=false;const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Shift')toggleSquid()});addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+renderer.domElement.addEventListener('click',()=>{if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.()});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.002;pitch-=e.movementY*.002;pitch=Math.max(-1.35,Math.min(1.35,pitch));}});
+const splats=[];const ray=new THREE.Raycaster();let inkColor=0xf238ad;
+function shoot(){ray.setFromCamera(new THREE.Vector2(0,0),camera);const hits=ray.intersectObjects(scene.children,true).filter(h=>h.object!==weapon&&h.object!==floor?true:h.object===floor);if(!hits.length)return;const hit=hits[0];const color=inkColor;inkColor=inkColor===0xf238ad?0x24c7e8:0xf238ad;const geo=new THREE.CircleGeometry(.22+Math.random()*.2,18);const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.92,depthWrite:false}));mesh.position.copy(hit.point).add(hit.face.normal.clone().multiplyScalar(.012));mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),hit.face.normal);mesh.rotateZ(Math.random()*6.28);scene.add(mesh);splats.push(mesh);if(splats.length>240){scene.remove(splats.shift())}document.querySelector('#status').textContent='SPLAT! • '+splats.length+' INK MARKS';}
+function toggleSquid(){squid=!squid;weapon.visible=!squid;document.querySelector('#status').textContent=squid?'SQUID MODE • glide around':'INK READY • paint the arena!'}
+addEventListener('mousedown',e=>{if(e.button===0)shoot()});
+document.querySelector('#ink').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});document.querySelector('#squid').addEventListener('pointerdown',e=>{e.preventDefault();toggleSquid()});
+let joy={x:0,y:0},joyId=null;const area=document.querySelector('#stickArea'),knob=document.querySelector('#stick');
+function setJoy(e){const r=area.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),max=43,k=Math.min(1,max/(len||1));joy.x=dx*k/max;joy.y=dy*k/max;knob.style.left='calc(50% + '+joy.x*43+'px)';knob.style.top='calc(50% + '+joy.y*43+'px)'}
+area.addEventListener('pointerdown',e=>{joyId=e.pointerId;area.setPointerCapture(joyId);setJoy(e)});area.addEventListener('pointermove',e=>{if(e.pointerId===joyId)setJoy(e)});function releaseJoy(e){if(e.pointerId===joyId){joy={x:0,y:0};joyId=null;knob.style.left='50%';knob.style.top='50%'}}area.addEventListener('pointerup',releaseJoy);area.addEventListener('pointercancel',releaseJoy);
+let lookId=null,lastX=0,lastY=0;document.addEventListener('pointerdown',e=>{if(matchMedia('(pointer:coarse)').matches&&e.clientX>innerWidth*.42&&!e.target.closest('button')&&!e.target.closest('#stickArea')){lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;}});document.addEventListener('pointermove',e=>{if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.006;pitch-=(e.clientY-lastY)*.006;pitch=Math.max(-1.35,Math.min(1.35,pitch));lastX=e.clientX;lastY=e.clientY}});document.addEventListener('pointerup',e=>{if(e.pointerId===lookId)lookId=null});
+const clock=new THREE.Clock();function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joy.y;let side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;const v=new THREE.Vector3(side,0,-f);if(v.length()>1)v.normalize();v.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(v,dt*(squid?7:4.5));camera.position.x=Math.max(-18,Math.min(18,camera.position.x));camera.position.z=Math.max(-18,Math.min(18,camera.position.z));const targetY=squid?.72:1.65;camera.position.y+=(targetY-camera.position.y)*Math.min(1,dt*10);renderer.render(scene,camera)}loop();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body></html>
